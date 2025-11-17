@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>📣 Gestión de Campañas</title>
+  <style>
+    body {
+      font-family: Arial, margin: 20px; background: #f9f9f9; overflow-x: hidden;
+    }
+    h2 {
+      color: #2c3e50;
+    }
+    .form {
+      background: white;
+      padding: 15px;
+      margin: 15px 0;
+      border-radius: 6px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      max-width: 550px;
+    }
+    .form > * {
+      width: 100%;
+      box-sizing: border-box;
+    }
+    input, select, button, textarea {
+      padding: 8px;
+      margin: 4px 0;
+      font-size: 14px;
+      font-family: Arial;
+    }
+    textarea {
+      height: 90px;
+      resize: vertical;
+    }
+    button {
+      background: #2980b9;
+      color: white;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    button:hover {
+      opacity: 0.9;
+    }
+    table {
+      width: 100%;
+      max-width: 1000px;
+      border-collapse: collapse;
+      margin-top: 15px;
+      background: white;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    th, td {
+      padding: 10px;
+      text-align: left;
+      border-bottom: 1px solid #ddd;
+    }
+    th {
+      background: #f5f5f5;
+    }
+    .acciones {
+      white-space: nowrap;
+      width: 1%;
+      padding: 4px !important;
+    }
+    .acciones button {
+      padding: 4px 8px !important;
+      margin: 0 2px;
+      width: auto !important;
+      font-size: 14px;
+    }
+    #notificacion {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: #27ae60;
+      color: white;
+      padding: 12px 20px;
+      border-radius: 4px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+      z-index: 10000;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+<h2>📣 Gestión de Campañas</h2>
+
+<div class="form">
+  <input type="text" id="camp-nombre" placeholder="Nombre de campaña" required>
+  <input type="date" id="camp-fecha">
+
+  <!-- ✅ CAMBIO AQUI -->
+  <textarea id="camp-plantilla"
+    placeholder="Plantilla del mensaje (usa @usuario para el nombre del contacto)"
+    style="white-space: pre-line; height: 90px; resize: vertical; font-family:Arial; font-size:14px;">
+  </textarea>
+
+  <input type="url" id="camp-video" placeholder="URL Video (opcional)">
+  <input type="url" id="camp-imagen" placeholder="URL Imagen (opcional)">
+  <button id="btn-agregar-campana" onclick="crearCampana()">➕ Crear Campaña</button>
+</div>
+
+<div style="margin:10px 0; max-width: 550px;">
+  <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: end;">
+    <div style="flex: 1; min-width: 200px;">
+      <input type="text" id="filtro-campanas-nombre" placeholder="Buscar por nombre..." oninput="renderCampanas()" 
+             style="width: 100%; padding: 8px; box-sizing: border-box; font-size: 14px;">
+    </div>
+    <div style="min-width: 180px;">
+      <select id="filtro-campanas-estado" oninput="renderCampanas()" 
+              style="width: 100%; padding: 8px; font-size: 14px;">
+        <option value="">Todos los estados</option>
+        <option value="Pendiente">Pendiente</option>
+        <option value="Enviado">Enviada</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<table>
+  <thead>
+    <tr>
+      <th>Nombre</th>
+      <th>Fecha</th>
+      <th>Estado</th>
+      <th>Acciones</th>
+    </tr>
+  </thead>
+  <tbody id="tabla-campanas"></tbody>
+</table>
+
+<div id="modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000;">
+  <div style="background:white; margin:60px auto; padding:20px; width:90%; max-width:550px; border-radius:8px;">
+    <h3>✏️ Editar Campaña</h3>
+    <input type="hidden" id="edit-id">
+    <input type="text" id="edit-nombre" placeholder="Nombre" style="width:100%; padding:8px; margin:5px 0;">
+    <input type="date" id="edit-fecha" style="width:100%; padding:8px; margin:5px 0;">
+
+    <!-- ✅ CAMBIO AQUI -->
+    <textarea id="edit-plantilla"
+      placeholder="Plantilla del mensaje (usa @usuario)"
+      style="white-space: pre-line; width:100%; padding:8px; margin:5px 0; height:90px; font-family:Arial; font-size:14px;">
+    </textarea>
+
+    <input type="url" id="edit-video" placeholder="URL Video" style="width:100%; padding:8px; margin:5px 0;">
+    <input type="url" id="edit-imagen" placeholder="URL Imagen" style="width:100%; padding:8px; margin:5px 0;">
+    <select id="edit-estado" style="width:100%; padding:8px; margin:5px 0;">
+      <option value="Pendiente">Pendiente</option>
+      <option value="Enviado">Enviada</option>
+    </select>
+    <div style="text-align:right; margin-top:15px;">
+      <button onclick="cerrarModal()" style="background:#95a5a6; color:white; padding:6px 12px; margin-right:8px; border:none; cursor:pointer;">Cancelar</button>
+      <button onclick="guardarEdicion()" style="background:#2980b9; color:white; padding:6px 12px; border:none; cursor:pointer;">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<div id="notificacion"></div>
+
+<script>
+  let campanas = [];
+
+  window.onload = () => {
+    google.script.run.withSuccessHandler(d => { campanas = d; renderCampanas(); }).listarCampanas();
+  };
+
+  function mostrarNotificacion(mensaje, exito = true) {
+    const notif = document.getElementById('notificacion');
+    notif.textContent = mensaje;
+    notif.style.background = exito ? '#27ae60' : '#e74c3c';
+    notif.style.display = 'block';
+    setTimeout(() => { notif.style.display = 'none'; }, 3500);
+  }
+
+  function renderCampanas() {
+    const filtroNombre = document.getElementById('filtro-campanas-nombre')?.value.toLowerCase() || '';
+    const filtroEstado = document.getElementById('filtro-campanas-estado')?.value || '';
+
+    let filtrados = campanas.filter(c => {
+      const coincideNombre = c.NombreCampaña.toLowerCase().includes(filtroNombre);
+      const coincideEstado = !filtroEstado || c.Estado === filtroEstado;
+      return coincideNombre && coincideEstado;
+    });
+
+    const tbody = document.getElementById('tabla-campanas');
+    tbody.innerHTML = filtrados.map(c => {
+      const plantillaEscapada = (c.Plantilla || '')
+        .replace(/\\/g, "\\\\")
+        .replace(/`/g, "\\`")
+        .replace(/\n/g, "\\n")
+        .replace(/\r/g, "");
+      return `
+        <tr>
+          <td>${c.NombreCampaña}</td>
+          <td>${c.FechaEnvio}</td>
+          <td>${c.Estado}</td>
+          <td class="acciones">
+            <button onclick="editarCampana(${c.id}, \`${c.NombreCampaña.replace(/\\/g, "\\\\").replace(/`/g, "\\`")}\`, \`${c.FechaEnvio}\`, \`${c.UrlVideo || ''}\`, \`${c.UrlImagen || ''}\`, \`${c.Estado}\`, \`${plantillaEscapada}\`)">✏️</button>
+            <button onclick="eliminarCampana(${c.id})">🗑️</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function crearCampana() {
+    const btn = document.getElementById('btn-agregar-campana');
+    const nombre = document.getElementById('camp-nombre').value.trim();
+    if (!nombre) { mostrarNotificacion('Nombre obligatorio', false); return; }
+
+    btn.disabled = true;
+    btn.textContent = 'Guardando...';
+
+    google.script.run
+      .withSuccessHandler(() => {
+        document.getElementById('camp-nombre').value = '';
+        document.getElementById('camp-fecha').value = '';
+        document.getElementById('camp-plantilla').value = '';
+        document.getElementById('camp-video').value = '';
+        document.getElementById('camp-imagen').value = '';
+        btn.disabled = false;
+        btn.textContent = '➕ Crear Campaña';
+        recargarCampanas();
+        mostrarNotificacion('✅ Campaña creada. Enlaces generados en Contactos.');
+      })
+      .withFailureHandler(e => {
+        mostrarNotificacion('❌ Error: ' + e.message, false);
+        btn.disabled = false;
+        btn.textContent = '➕ Crear Campaña';
+      })
+      .guardarCampana({
+        NombreCampaña: nombre,
+        FechaEnvio: document.getElementById('camp-fecha').value || null,
+        UrlVideo: document.getElementById('camp-video').value.trim(),
+        UrlImagen: document.getElementById('camp-imagen').value.trim(),
+        Plantilla: document.getElementById('camp-plantilla').value.trim()
+      });
+  }
+
+  function editarCampana(id, nombre, fecha, video, imagen, estado, plantilla) {
+    document.getElementById('edit-id').value = id;
+    document.getElementById('edit-nombre').value = nombre;
+    document.getElementById('edit-fecha').value = fecha;
+    document.getElementById('edit-video').value = video;
+    document.getElementById('edit-imagen').value = imagen;
+    document.getElementById('edit-estado').value = estado;
+
+    document.getElementById('edit-plantilla').value = plantilla.replace(/\\n/g, "\n");
+
+    document.getElementById('modal').style.display = 'block';
+  }
+
+  function cerrarModal() {
+    document.getElementById('modal').style.display = 'none';
+  }
+
+  function guardarEdicion() {
+    const id = document.getElementById('edit-id').value;
+    const nombre = document.getElementById('edit-nombre').value.trim();
+    if (!nombre) { mostrarNotificacion('Nombre obligatorio', false); return; }
+
+    google.script.run
+      .withSuccessHandler(() => {
+        cerrarModal();
+        recargarCampanas();
+        mostrarNotificacion('✅ Campaña actualizada');
+      })
+      .withFailureHandler(e => {
+        mostrarNotificacion('❌ Error: ' + e.message, false);
+      })
+      .actualizarCampana(Number(id), {
+        NombreCampaña: nombre,
+        FechaEnvio: document.getElementById('edit-fecha').value || null,
+        UrlVideo: document.getElementById('edit-video').value.trim(),
+        UrlImagen: document.getElementById('edit-imagen').value.trim(),
+        Estado: document.getElementById('edit-estado').value,
+        Plantilla: document.getElementById('edit-plantilla').value.trim()
+      });
+  }
+
+  function eliminarCampana(id) {
+    if (!confirm('¿Eliminar campaña? También se eliminará su columna en Contactos.')) return;
+    google.script.run
+      .withSuccessHandler(() => {
+        recargarCampanas();
+        mostrarNotificacion('🗑️ Campaña eliminada');
+      })
+      .withFailureHandler(e => {
+        mostrarNotificacion('❌ Error: ' + e.message, false);
+      })
+      .eliminarCampana(id);
+  }
+
+  function recargarCampanas() {
+    google.script.run.withSuccessHandler(d => { campanas = d; renderCampanas(); }).listarCampanas();
+  }
+
+  window.onclick = (e) => {
+    if (e.target.id === 'modal') cerrarModal();
+  };
+</script>
+
+</body>
+</html>

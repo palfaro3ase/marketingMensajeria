@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>📤 Enviar Campañas</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+      background: #f9f9f9;
+    }
+    h2 {
+      color: #2c3e50;
+      margin-bottom: 15px;
+    }
+    /* ✅ Dropdown: ancho máximo controlado */
+    #dropdown-campanas {
+      max-width: 400px;
+      width: 100%;
+      padding: 10px;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 15px;
+      background: white;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    th, td {
+      padding: 12px;
+      text-align: left;
+      border-bottom: 1px solid #ddd;
+    }
+    th {
+      background: #f5f5f5;
+    }
+    .enlace-whatsapp {
+      color: #2980b9;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+    .enlace-invalido {
+      color: #e74c3c;
+      font-style: italic;
+    }
+    .paginacion {
+      margin-top: 20px;
+      text-align: center;
+    }
+    .paginacion button {
+      margin: 0 4px;
+      padding: 6px 12px;
+      background: #ecf0f1;
+      border: 1px solid #bdc3c7;
+      color: #2c3e50;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+    .paginacion button:hover:not(:disabled) {
+      background: #d5dbdb;
+    }
+    .paginacion button:disabled,
+    .paginacion button.active {
+      background: #3498db;
+      color: white;
+      border-color: #2980b9;
+      cursor: default;
+    }
+    .info-pag {
+      margin: 10px 0;
+      color: #7f8c8d;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+
+<h2>📤 Enviar Campaña por WhatsApp</h2>
+
+<!-- ✅ Dropdown con ancho limitado -->
+<select id="dropdown-campanas" onchange="cargarCampana()">
+  <option value="">— Seleccione una campaña —</option>
+</select>
+
+<div id="tabla-container" style="display:none; margin-top:20px;">
+  <table>
+    <thead>
+      <tr>
+        <th>Nombre</th>
+        <th>Acción</th>
+      </tr>
+    </thead>
+    <tbody id="tabla-contactos"></tbody>
+  </table>
+
+  <div class="info-pag" id="info-paginacion"></div>
+  <div class="paginacion" id="controles-paginacion"></div>
+</div>
+
+<script>
+  let campanaSeleccionada = '';
+  let paginaActual = 1;
+  let totalRegistros = 0;
+  const LIMITE = 20;
+
+  window.onload = () => {
+    google.script.run
+      .withSuccessHandler(nombres => {
+        const sel = document.getElementById('dropdown-campanas');
+        nombres.forEach(nombre => {
+          const opt = document.createElement('option');
+          opt.value = nombre;
+          opt.textContent = nombre;
+          sel.appendChild(opt);
+        });
+      })
+      .listarNombresCampanasParaDropdown();
+  };
+
+  function cargarCampana() {
+    const nombre = document.getElementById('dropdown-campanas').value;
+    if (!nombre) {
+      document.getElementById('tabla-container').style.display = 'none';
+      return;
+    }
+    campanaSeleccionada = nombre;
+    paginaActual = 1;
+    cargarPagina(paginaActual);
+  }
+
+  function cargarPagina(pagina) {
+    document.getElementById('tabla-container').style.display = 'block';
+    google.script.run
+      .withSuccessHandler(resultado => {
+        totalRegistros = resultado.total;
+        const tbody = document.getElementById('tabla-contactos');
+        tbody.innerHTML = resultado.contactos.map(c => `
+          <tr>
+            <td>${c.nombre}</td>
+            <td>
+              ${c.urlEnlace 
+                ? `<a href="${c.urlEnlace}" target="_blank" class="enlace-whatsapp">${c.textoEnlace}</a>`
+                : `<span class="enlace-invalido">${c.textoEnlace || 'Sin enlace válido'}</span>`
+              }
+            </td>
+          </tr>
+        `).join('');
+        renderizarPaginacion();
+        actualizarInfo();
+      })
+      .obtenerContactosConEnlace(campanaSeleccionada, pagina, LIMITE);
+  }
+
+  function actualizarInfo() {
+    const desde = totalRegistros === 0 ? 0 : (paginaActual - 1) * LIMITE + 1;
+    const hasta = Math.min(paginaActual * LIMITE, totalRegistros);
+    document.getElementById('info-paginacion').textContent =
+      `Mostrando ${desde}–${hasta} de ${totalRegistros} contactos`;
+  }
+
+  function renderizarPaginacion() {
+    const totalPaginas = Math.ceil(totalRegistros / LIMITE);
+    const controles = document.getElementById('controles-paginacion');
+    
+    if (totalPaginas <= 1) {
+      controles.innerHTML = '';
+      return;
+    }
+
+    let botones = [];
+
+    // Botón Anterior
+    botones.push({
+      label: '«',
+      pagina: paginaActual - 1,
+      disabled: paginaActual === 1,
+      clase: 'anterior'
+    });
+
+    // Páginas
+    if (totalPaginas <= 7) {
+      // Mostrar todas
+      for (let i = 1; i <= totalPaginas; i++) {
+        botones.push({ label: i, pagina: i, active: i === paginaActual });
+      }
+    } else {
+      // Mostrar estilo Angular: 1, 2, ..., 4, 5, ..., última
+      botones.push({ label: 1, pagina: 1, active: paginaActual === 1 });
+      
+      if (paginaActual <= 3) {
+        // Al inicio: 1, 2, 3, 4, 5, ..., última
+        for (let i = 2; i <= 5; i++) {
+          botones.push({ label: i, pagina: i, active: i === paginaActual });
+        }
+        botones.push({ label: '...', disabled: true });
+      } else if (paginaActual >= totalPaginas - 2) {
+        // Al final: 1, ..., n-4, n-3, n-2, n-1, n
+        botones.push({ label: '...', disabled: true });
+        for (let i = totalPaginas - 4; i <= totalPaginas; i++) {
+          if (i > 1) botones.push({ label: i, pagina: i, active: i === paginaActual });
+        }
+      } else {
+        // En medio: 1, ..., p-1, p, p+1, ..., última
+        botones.push({ label: '...', disabled: true });
+        for (let i = paginaActual - 1; i <= paginaActual + 1; i++) {
+          botones.push({ label: i, pagina: i, active: i === paginaActual });
+        }
+        botones.push({ label: '...', disabled: true });
+      }
+      
+      if (paginaActual < totalPaginas - 2) {
+        botones.push({ label: totalPaginas, pagina: totalPaginas, active: paginaActual === totalPaginas });
+      }
+    }
+
+    // Botón Siguiente
+    botones.push({
+      label: '»',
+      pagina: paginaActual + 1,
+      disabled: paginaActual === totalPaginas,
+      clase: 'siguiente'
+    });
+
+    // Renderizar
+    controles.innerHTML = botones.map(b => {
+      if (b.disabled) {
+        return `<button disabled>${b.label}</button>`;
+      } else if (b.active) {
+        return `<button class="active" onclick="cambiarPagina(${b.pagina})">${b.label}</button>`;
+      } else {
+        return `<button onclick="cambiarPagina(${b.pagina})">${b.label}</button>`;
+      }
+    }).join('');
+  }
+
+  function cambiarPagina(pagina) {
+    paginaActual = pagina;
+    cargarPagina(paginaActual);
+  }
+</script>
+
+</body>
+</html>

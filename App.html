@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Gestión de Notificaciones</title>
+  <style>
+    body { font-family: Arial; margin: 0; display: flex; height: 100vh; }
+    .sidebar { width: 180px; background: #333; color: white; padding: 20px 0; }
+    .sidebar a { display: block; color: white; padding: 10px 20px; text-decoration: none; }
+    .sidebar a:hover { background: #555; }
+    .main { flex: 1; padding: 20px; overflow-y: auto; }
+    .section { display: none; }
+    .section.active { display: block; }
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+    th, td { padding: 10px; text-align: left; border-bottom: 1px solid #ddd; }
+    th { background: #f5f5f5; }
+    input, button, select { padding: 6px; margin: 4px 0; width: 100%; }
+    button { background: #27ae60; color: white; border: none; cursor: pointer; }
+    .form { background: #f9f9f9; padding: 15px; margin: 15px 0; border-radius: 4px; }
+    .form > * { margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+
+<div class="sidebar">
+  <a href="#" onclick="mostrar('contactos')">👥 Contactos</a>
+  <a href="#" onclick="mostrar('campanas')">📣 Campañas</a>
+</div>
+
+<div class="main">
+  <!-- Contactos -->
+  <div id="contactos" class="section">
+    <h2>👥 Contactos</h2>
+    <? if (esAdmin) { ?>
+    <div class="form">
+      <input type="text" id="cont-nombre" placeholder="Nombre" required>
+      <input type="text" id="cont-tel" placeholder="Teléfono (9 dígitos)" required>
+      <select id="cont-consent">
+        <option value="Sí">Sí</option>
+        <option value="No">No</option>
+      </select>
+      <button onclick="crearContacto()">➕ Agregar</button>
+    </div>
+    <? } ?>
+    <input type="text" id="filtro-contactos" placeholder="Filtrar por nombre o teléfono..." oninput="renderContactos()">
+    <table>
+      <thead>
+        <tr>
+          <th>Nombre</th>
+          <th>Teléfono</th>
+          <th>Consentimiento</th>
+          <? if (esAdmin) { ?><th>Acciones</th><? } ?>
+        </tr>
+      </thead>
+      <tbody id="tabla-contactos"></tbody>
+    </table>
+  </div>
+
+  <!-- Campañas -->
+  <div id="campanas" class="section">
+  <h2>📣 Campañas</h2>
+  <? if (esAdmin) { ?>
+  <div class="form">
+    <input type="text" id="camp-nombre" placeholder="Nombre de campaña" required style="font-size:14px; padding:5px;">
+    <input type="date" id="camp-fecha" style="font-size:14px; padding:5px;">
+    <input type="url" id="camp-video" placeholder="URL Video (opcional)" style="font-size:14px; padding:5px;">
+    <input type="url" id="camp-imagen" placeholder="URL Imagen (opcional)" style="font-size:14px; padding:5px;">
+    <button id="btn-agregar-campana" onclick="crearCampana()">➕ Agregar</button>
+  </div>
+  <? } ?>
+  
+  <!-- Filtro de búsqueda con Estado -->
+  <div style="margin:10px 0; display:flex; gap:8px; flex-wrap:wrap;">
+    <input type="text" id="filtro-campanas-nombre" placeholder="Buscar por nombre..." oninput="renderCampanas()" style="flex:1; min-width:200px; padding:5px; font-size:14px;">
+    <select id="filtro-campanas-estado" oninput="renderCampanas()" style="padding:5px; font-size:14px;">
+      <option value="">Todos los estados</option>
+      <option value="Pendiente">Pendiente</option>
+      <option value="Enviado">Enviada</option>
+    </select>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Nombre</th>
+        <th>Fecha</th>
+        <th>Estado</th>
+        <? if (esAdmin) { ?><th>Acciones</th><? } ?>
+      </tr>
+    </thead>
+    <tbody id="tabla-campanas"></tbody>
+  </table>
+</div>
+
+<script>
+  const ES_ADMIN = <?!= JSON.stringify(esAdmin) ?>;
+  const INITIAL_PATH = <?!= JSON.stringify(initialPath) ?>;
+
+  let contactos = [];
+  let campanas = [];
+
+  window.onload = () => {
+    // ✅ Solo mostrar sección si la ruta es válida
+    if (INITIAL_PATH === '/contactos') {
+      mostrar('contactos');
+      google.script.run.withSuccessHandler(d => { contactos = d; renderContactos(); }).listarContactos();
+    } else if (INITIAL_PATH === '/campanas') {
+      mostrar('campanas');
+      google.script.run.withSuccessHandler(d => { campanas = d; renderCampanas(); }).listarCampanas();
+    }
+    // Si no es ninguna, no se muestra nada (pero doGet ya lo impide)
+  };
+
+  function mostrar(seccion) {
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.getElementById(seccion).classList.add('active');
+  }
+
+  function validarTelefonoPeruano(tel) {
+    const clean = tel.replace(/\D/g, '');
+    return /^[9]\d{8}$/.test(clean); // Solo 9 dígitos que empiecen con 9
+  }
+
+  // ===== CONTACTOS =====
+  function renderContactos() {
+    const filtro = document.getElementById('filtro-contactos').value.toLowerCase();
+    const filtrados = contactos.filter(c =>
+      c.Nombre.toLowerCase().includes(filtro) ||
+      c.Telefono.toLowerCase().includes(filtro)
+    );
+    const tbody = document.getElementById('tabla-contactos');
+    tbody.innerHTML = filtrados.map(c => `
+      <tr>
+        <td>${c.Nombre}</td>
+        <td>${c.Telefono}</td>
+        <td>${c.Consentimiento}</td>
+        ${ES_ADMIN ? `<td><button onclick="eliminarContacto('${c.Nombre.replace(/'/g, "\\'")}')">🗑️</button></td>` : '<td></td>'}
+      </tr>
+    `).join('');
+  }
+
+  function crearContacto() {
+    const nombre = document.getElementById('cont-nombre').value.trim();
+    const tel = document.getElementById('cont-tel').value.trim();
+    if (!nombre || !tel) { alert('Nombre y Teléfono obligatorios'); return; }
+    if (!validarTelefonoPeruano(tel)) { alert('Teléfono debe ser 9 dígitos (ej: 987654321)'); return; }
+
+    google.script.run
+      .withSuccessHandler(() => {
+        document.getElementById('cont-nombre').value = '';
+        document.getElementById('cont-tel').value = '';
+        contactos = []; // Limpiar caché
+        google.script.run.withSuccessHandler(d => { contactos = d; renderContactos(); }).listarContactos();
+      })
+      .withFailureHandler(e => alert('Error: ' + e.message))
+      .guardarContacto({
+        Nombre: nombre,
+        Telefono: tel,
+        Consentimiento: document.getElementById('cont-consent').value
+      });
+  }
+
+  function eliminarContacto(nombre) {
+    if (!confirm('¿Eliminar contacto: ' + nombre + '?')) return;
+    google.script.run
+      .withSuccessHandler(() => {
+        contactos = [];
+        google.script.run.withSuccessHandler(d => { contactos = d; renderContactos(); }).listarContactos();
+      })
+      .withFailureHandler(e => alert('Error: ' + e.message))
+      .eliminarContacto(nombre);
+  }
+
+  // ===== CAMPAÑAS =====
+  function renderCampanas() {
+    const filtroNombre = document.getElementById('filtro-campanas-nombre')?.value.toLowerCase() || '';
+    const filtroEstado = document.getElementById('filtro-campanas-estado')?.value || '';
+
+    let filtrados = campanas.filter(c => {
+      const coincideNombre = c.NombreCampaña.toLowerCase().includes(filtroNombre);
+      const coincideEstado = !filtroEstado || c.Estado === filtroEstado;
+      return coincideNombre && coincideEstado;
+    });
+
+    const tbody = document.getElementById('tabla-campanas');
+    tbody.innerHTML = filtrados.map(c => `
+      <tr>
+        <td>${c.NombreCampaña}</td>
+        <td>${c.FechaEnvio}</td>
+        <td>${c.Estado}</td>
+        ${ES_ADMIN ? `<td><button onclick="eliminarCampana('${c.NombreCampaña.replace(/'/g, "\\'")}')">🗑️</button></td>` : '<td></td>'}
+      </tr>
+    `).join('');
+  }
+
+  function crearCampana() {
+    const btn = document.getElementById('btn-agregar-campana');
+    const nombre = document.getElementById('camp-nombre').value.trim();
+    if (!nombre) { alert('Nombre obligatorio'); return; }
+
+    btn.disabled = true;
+    btn.textContent = 'Enviando...';
+
+    google.script.run
+      .withSuccessHandler(() => {
+        document.getElementById('camp-nombre').value = '';
+        document.getElementById('camp-fecha').value = '';
+        document.getElementById('camp-video').value = '';
+        document.getElementById('camp-imagen').value = '';
+        btn.disabled = false;
+        btn.textContent = '➕ Agregar';
+
+        campanas = [];
+        google.script.run.withSuccessHandler(d => { campanas = d; renderCampanas(); }).listarCampanas();
+      })
+      .withFailureHandler(e => {
+        alert('Error: ' + e.message);
+        btn.disabled = false;
+        btn.textContent = '➕ Agregar';
+      })
+      .guardarCampana({
+        NombreCampaña: nombre,
+        FechaEnvio: document.getElementById('camp-fecha').value,
+        UrlVideo: document.getElementById('camp-video').value.trim(),
+        UrlImagen: document.getElementById('camp-imagen').value.trim()
+      });
+  }
+
+  function eliminarCampana(nombre) {
+    if (!confirm('¿Eliminar campaña: ' + nombre + '?')) return;
+    google.script.run
+      .withSuccessHandler(() => {
+        campanas = [];
+        google.script.run.withSuccessHandler(d => { campanas = d; renderCampanas(); }).listarCampanas();
+      })
+      .withFailureHandler(e => alert('Error: ' + e.message))
+      .eliminarCampana(nombre);
+  }
+</script>
+
+</body>
+</html>
